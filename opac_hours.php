@@ -8,13 +8,15 @@ if (!defined('INDEX_AUTH')) {
     die('Direct access not allowed.');
 }
 
+require_once __DIR__ . '/lang.php';
+
 global $dbs, $sysconf, $opac;
 
 require_once __DIR__ . '/schedule.php';
 $config = lh_get_config($dbs);
 $status = lh_compute_status($dbs, $config);
 
-$page_title = __('Library Hours') . ' | ' . ($sysconf['library_name'] ?? 'SLiMS');
+$page_title = lht('Library Hours') . ' | ' . ($sysconf['library_name'] ?? 'SLiMS');
 if (isset($opac) && is_object($opac)) {
     $opac->page_title = $page_title;
 }
@@ -175,7 +177,7 @@ $stateClass = $status['state'] === 'open'
   <div class="lh-hero">
     <div>
       <span class="lh-eyebrow"><?= htmlspecialchars($sysconf['library_name'] ?? 'Library') ?></span>
-      <h1 class="lh-title"><?= __('Library Hours') ?></h1>
+      <h1 class="lh-title"><?= lht('Library Hours') ?></h1>
       <p class="lh-sub">
         <?= htmlspecialchars($status['today_date']) ?> &middot;
         <?= htmlspecialchars($status['current_time']) ?> (<?= htmlspecialchars($status['timezone']) ?>)
@@ -196,7 +198,7 @@ $stateClass = $status['state'] === 'open'
       <?php if (!empty($status['announcement_link_url'])): ?>
         <?php
         $lhNoticeUrl   = $status['announcement_link_url'];
-        $lhNoticeLabel = $status['announcement_link_label'] !== '' ? $status['announcement_link_label'] : __('Read more');
+        $lhNoticeLabel = $status['announcement_link_label'] !== '' ? $status['announcement_link_label'] : lht('Read more');
         $lhNoticeExt   = (bool) preg_match('#^https?://#i', $lhNoticeUrl);
         ?>
         <a
@@ -213,7 +215,7 @@ $stateClass = $status['state'] === 'open'
   <div class="lh-grid">
     <!-- This Week's Schedule -->
     <div class="lh-card">
-      <div class="lh-card-head"><?= __('This Week\'s Hours') ?></div>
+      <div class="lh-card-head"><?= lht('This Week\'s Hours') ?></div>
       <table class="lh-table">
         <tbody>
           <?php foreach ($status['week'] as $row): ?>
@@ -222,7 +224,7 @@ $stateClass = $status['state'] === 'open'
                 <strong><?= htmlspecialchars($row['day_name']) ?></strong>
                 <span style="color:#737373; font-size:12px; margin-left:6px;"><?= htmlspecialchars($row['date_label']) ?></span>
                 <?php if ($row['is_today']): ?>
-                  <span class="lh-today-tag"><?= __('Today') ?></span>
+                  <span class="lh-today-tag"><?= lht('Today') ?></span>
                 <?php endif; ?>
               </td>
               <td class="<?= $row['is_open'] ? 'lh-open-text' : 'lh-closed-text' ?>" style="text-align: end;">
@@ -236,7 +238,7 @@ $stateClass = $status['state'] === 'open'
 
     <!-- Upcoming Holidays -->
     <div class="lh-card">
-      <div class="lh-card-head"><?= __('Upcoming Holidays') ?></div>
+      <div class="lh-card-head"><?= lht('Upcoming Holidays') ?></div>
       <?php if (!empty($status['upcoming_holidays'])): ?>
         <ul class="lh-holiday-list">
           <?php foreach ($status['upcoming_holidays'] as $hol): ?>
@@ -254,7 +256,7 @@ $stateClass = $status['state'] === 'open'
           <?php endforeach; ?>
         </ul>
       <?php else: ?>
-        <div class="lh-holiday-empty"><?= __('No upcoming holidays scheduled.') ?></div>
+        <div class="lh-holiday-empty"><?= lht('No upcoming holidays scheduled.') ?></div>
       <?php endif; ?>
     </div>
   </div>

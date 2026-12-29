@@ -8,6 +8,8 @@ if (!defined('INDEX_AUTH')) {
     die('Direct access not allowed.');
 }
 
+require_once __DIR__ . '/lang.php';
+
 function lh_default_config(): array
 {
     return [
@@ -16,11 +18,17 @@ function lh_default_config(): array
         'banner_mode'     => 'special_only', // 'special_only' | 'always'
         'sync_holidays'   => true,
         'manual_override'         => 'auto',   // 'auto' | 'force_closed' | 'force_open'
-        'announcement'            => '',
-        'announcement_start'      => '',       // YYYY-MM-DD (optional)
-        'announcement_end'        => '',       // YYYY-MM-DD (optional)
-        'announcement_link_label' => '',
+        'announcement'              => '',
+        'announcement_start'        => '',       // YYYY-MM-DD (optional)
+        'announcement_end'          => '',       // YYYY-MM-DD (optional)
+        'announcement_holiday_desc' => '',       // set when tied to a SLiMS holiday
+        'announcement_link_label'   => '',
         'announcement_link_url'   => '',
+        'ical_urls'               => '',
+        'ical_public_only'        => true,
+        'ical_auto_days'          => 30,       // 0 = manual only, 7 = weekly, 30 = monthly
+        'ical_last_sync'          => 0,
+        'ical_last_summary'       => '',
         'days'            => [
             1 => ['open' => true,  'start' => '08:00', 'end' => '16:00', 'break_start' => '',      'break_end' => ''],
             2 => ['open' => true,  'start' => '08:00', 'end' => '16:00', 'break_start' => '',      'break_end' => ''],
@@ -36,13 +44,13 @@ function lh_default_config(): array
 function lh_day_names(): array
 {
     return [
-        1 => __('Monday'),
-        2 => __('Tuesday'),
-        3 => __('Wednesday'),
-        4 => __('Thursday'),
-        5 => __('Friday'),
-        6 => __('Saturday'),
-        7 => __('Sunday'),
+        1 => lht('Monday'),
+        2 => lht('Tuesday'),
+        3 => lht('Wednesday'),
+        4 => lht('Thursday'),
+        5 => lht('Friday'),
+        6 => lht('Saturday'),
+        7 => lht('Sunday'),
     ];
 }
 
@@ -107,10 +115,10 @@ function lh_get_holidays($dbs, string $todayYmd): array
 
                 if ($hDate === '' || $hDate === '0000-00-00') {
                     if (isset($dayMap[$hDay])) {
-                        $weeklyOff[$dayMap[$hDay]] = $desc !== '' ? $desc : __('Weekly Holiday');
+                        $weeklyOff[$dayMap[$hDay]] = $desc !== '' ? $desc : lht('Weekly Holiday');
                     }
                 } else {
-                    $specialDates[$hDate] = $desc !== '' ? $desc : __('Holiday');
+                    $specialDates[$hDate] = $desc !== '' ? $desc : lht('Holiday');
                 }
             }
         }
@@ -167,7 +175,7 @@ function lh_sanitize_url(string $url): string
 function lh_format_day_hours(array $day): string
 {
     if (empty($day['open']) || empty($day['start']) || empty($day['end'])) {
-        return __('Closed');
+        return lht('Closed');
     }
     if (!empty($day['break_start']) && !empty($day['break_end'])) {
         return $day['start'] . '–' . $day['break_start'] . ', ' . $day['break_end'] . '–' . $day['end'];
@@ -197,11 +205,33 @@ function lh_compute_status($dbs, array $config): array
     $rawAnnouncement = trim((string) ($config['announcement'] ?? ''));
     $annStart        = trim((string) ($config['announcement_start'] ?? ''));
     $annEnd          = trim((string) ($config['announcement_end'] ?? ''));
+    $annHolidayDesc  = trim((string) ($config['announcement_holiday_desc'] ?? ''));
 
-    // Determine if announcement is active today based on optional start/end dates
-    $announcementState = 'empty'; // 'empty' | 'active' | 'scheduled' | 'expired'
+    // Determine if announcement is active today based on holiday link & optional start/end dates
+    $announcementState = 'empty'; // 'empty' | 'active' | 'scheduled' | 'expired' | 'holiday_deleted'
     if ($rawAnnouncement !== '') {
-        if ($annStart !== '' && $todayYmd < $annStart) {
+        $tiedHolidayMissing = false;
+        if ($annHolidayDesc !== '') {
+            $foundHoliday = false;
+            foreach ($holidays['special_dates'] as $hDate => $hDesc) {
+                if ($hDesc !== $annHolidayDesc) {
+                    continue;
+                }
+                if ($annStart !== '' && $hDate < $annStart) {
+                    continue;
+                }
+                if ($annEnd !== '' && $hDate > $annEnd) {
+                    continue;
+                }
+                $foundHoliday = true;
+                break;
+            }
+            $tiedHolidayMissing = !$foundHoliday;
+        }
+
+        if ($tiedHolidayMissing) {
+            $announcementState = 'holiday_deleted';
+        } elseif ($annStart !== '' && $todayYmd < $annStart) {
             $announcementState = 'scheduled';
         } elseif ($annEnd !== '' && $todayYmd > $annEnd) {
             $announcementState = 'expired';
@@ -228,7 +258,7 @@ function lh_compute_status($dbs, array $config): array
             }
             $dc = $config['days'][$iso] ?? null;
             if ($dc && !empty($dc['open']) && !empty($dc['start'])) {
-                $dayLabel = $offset === 1 ? __('Tomorrow') : $dayNames[$iso];
+                $dayLabel = $offset === 1 ? lht('Tomorrow') : $dayNames[$iso];
                 return $dayLabel . ' ' . $dc['start'];
             }
         }
@@ -236,30 +266,30 @@ function lh_compute_status($dbs, array $config): array
     };
 
     $state      = 'closed'; // 'open' | 'break' | 'closed'
-    $badge      = __('Closed');
+    $badge      = lht('Closed');
     $detail     = '';
     $isSpecial  = ($announcement !== '');
 
     if ($override === 'force_closed') {
         $state     = 'closed';
-        $badge     = __('Closed');
-        $detail    = $announcement !== '' ? $announcement : __('Temporarily closed');
+        $badge     = lht('Closed');
+        $detail    = $announcement !== '' ? $announcement : lht('Temporarily closed');
         $isSpecial = true;
     } elseif ($override === 'force_open') {
         $state     = 'open';
-        $badge     = __('Open Now');
+        $badge     = lht('Open Now');
         $detail    = $announcement !== '' ? $announcement : $todayHours;
         $isSpecial = true;
     } elseif ($holidayToday !== null) {
         $state     = 'closed';
-        $badge     = __('Closed Today');
+        $badge     = lht('Closed Today');
         $detail    = $holidayToday;
         $isSpecial = true;
     } elseif ($weeklyOffToday || empty($todayCfg['open']) || empty($todayCfg['start']) || empty($todayCfg['end'])) {
         $state = 'closed';
-        $badge = __('Closed Today');
+        $badge = lht('Closed Today');
         $next  = $findNextOpen();
-        $detail = $next ? sprintf(__('Opens %s'), $next) : '';
+        $detail = $next ? sprintf(lht('Opens %s'), $next) : '';
     } else {
         $start = $todayCfg['start'];
         $end   = $todayCfg['end'];
@@ -268,21 +298,21 @@ function lh_compute_status($dbs, array $config): array
 
         if ($nowHm < $start) {
             $state  = 'closed';
-            $badge  = __('Closed');
-            $detail = sprintf(__('Opens today at %s'), $start);
+            $badge  = lht('Closed');
+            $detail = sprintf(lht('Opens today at %s'), $start);
         } elseif ($nowHm >= $end) {
             $state  = 'closed';
-            $badge  = __('Closed');
+            $badge  = lht('Closed');
             $next   = $findNextOpen();
-            $detail = $next ? sprintf(__('Opens %s'), $next) : '';
+            $detail = $next ? sprintf(lht('Opens %s'), $next) : '';
         } elseif ($bStart !== '' && $bEnd !== '' && $nowHm >= $bStart && $nowHm < $bEnd) {
             $state  = 'break';
-            $badge  = __('On Break');
-            $detail = sprintf(__('Reopens at %s'), $bEnd);
+            $badge  = lht('On Break');
+            $detail = sprintf(lht('Reopens at %s'), $bEnd);
         } else {
             $state  = 'open';
-            $badge  = __('Open Now');
-            $detail = sprintf(__('Closes at %s'), $end);
+            $badge  = lht('Open Now');
+            $detail = sprintf(lht('Closes at %s'), $end);
         }
     }
 
@@ -305,7 +335,7 @@ function lh_compute_status($dbs, array $config): array
             'date_label'  => $d->format('M j'),
             'is_today'    => ($ymd === $todayYmd),
             'is_open'     => $isOpenDay,
-            'hours_label' => $hol !== null ? __('Closed') . ' (' . $hol . ')' : ($isOpenDay ? lh_format_day_hours($dc) : __('Closed')),
+            'hours_label' => $hol !== null ? lht('Closed') . ' (' . $hol . ')' : ($isOpenDay ? lh_format_day_hours($dc) : lht('Closed')),
             'holiday'     => $hol,
         ];
     }
@@ -319,7 +349,7 @@ function lh_compute_status($dbs, array $config): array
         'announcement_link_label' => $announcement !== '' ? trim((string) ($config['announcement_link_label'] ?? '')) : '',
         'announcement_link_url'   => $announcement !== '' ? lh_sanitize_url((string) ($config['announcement_link_url'] ?? '')) : '',
         'is_special'              => $isSpecial,
-        'today_hours'       => $holidayToday !== null ? __('Closed') : $todayHours,
+        'today_hours'       => $holidayToday !== null ? lht('Closed') : $todayHours,
         'today_date'        => $now->format('l, M j, Y'),
         'current_time'      => $nowHm,
         'timezone'          => $tzName,

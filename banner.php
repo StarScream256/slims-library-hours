@@ -8,11 +8,13 @@ if (!defined('INDEX_AUTH')) {
     die('Direct access not allowed.');
 }
 
+require_once __DIR__ . '/lang.php';
+
 $lhBadge        = trim((string) ($status['badge'] ?? ''));
 $lhDetail       = trim((string) ($status['detail'] ?? ''));
 $lhAnnouncement = trim((string) ($status['announcement'] ?? ''));
 $lhLinkUrl      = trim((string) ($status['announcement_link_url'] ?? ''));
-$lhLinkLabel    = trim((string) ($status['announcement_link_label'] ?? '')) ?: __('Read more');
+$lhLinkLabel    = trim((string) ($status['announcement_link_label'] ?? '')) ?: lht('Read more');
 
 // Build concise announcement text
 $lhParts = [];
@@ -33,11 +35,11 @@ $lhPayload = [
     'linkUrl'    => $lhLinkUrl,
     'linkLabel'  => $lhLinkLabel,
     'hoursUrl'   => 'index.php?p=hours',
-    'hoursLabel' => __('Library Hours'),
-    'checkLabel' => __('Check'),
-    'andLabel'   => __('and'),
-    'aboutLabel' => __('about this announcement.'),
-    'closeLabel' => __('Dismiss'),
+    'hoursLabel' => lht('Library Hours'),
+    'checkLabel' => lht('Check'),
+    'andLabel'   => lht('and'),
+    'aboutLabel' => lht('about this announcement.'),
+    'closeLabel' => lht('Dismiss'),
     'dismissKey' => $lhDismissKey,
 ];
 ?>
